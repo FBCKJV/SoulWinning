@@ -11,7 +11,7 @@ and see at a glance where your teams have been.
 </p>
 
 <p align="center">
-  <b><a href="docs/demo/soulwinner-demo.mp4">▶ Watch the full demo video (75 sec)</a></b><br>
+  <b><a href="docs/demo/soulwinner-demo-youtube.mp4">▶ Watch the narrated guided tour (4 min)</a></b> · <a href="docs/demo/soulwinner-demo.mp4">short demo (75 sec)</a><br>
   <sub>A mock Saturday trip: 3 teams, 100 doors, 10 salvations. More screenshots in <a href="docs/demo/">docs/demo</a>.</sub>
 </p>
 

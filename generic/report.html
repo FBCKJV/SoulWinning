@@ -1175,14 +1175,15 @@ function renderFollowups() {
 function renderPrintMap() {
   if (printMap) { printMap.remove(); printMap = null; }
 
-  // Determine tile theme
-  const isLight = document.body.classList.contains('light');
+  // OpenStreetMap tiles, same as the main app (CARTO's basemaps now need an API key)
   printMap = L.map('print-map', { zoomControl: true });
   L.tileLayer(
-    isLight
-      ? 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
-      : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    { attribution: '© OSM © CARTO', subdomains:'abcd', maxZoom:19 }
+    'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      subdomains: 'abc',
+      maxZoom:    19,
+    }
   ).addTo(printMap);
 
   refreshPrintMarkers();

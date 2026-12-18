@@ -26,6 +26,13 @@ Lives at `fbckjv.app/SoulWinning/` (GitHub Pages under the FBCKJV org).
 - Church settings are at the top of the app code: `CHURCH_CONFIG` (map center, zoom, name), `TEAMS`, outcome options and colors, `FIREBASE_CONFIG_DEFAULT`.
 - `report.html` loads Leaflet and Firebase from CDNs instead (it's used online), and has its own fallback Firebase config. **A config change goes in both files.**
 
+## Keeping token use down
+- **Never read `index.html` whole.** Grep for the banner, then read only that section's line range. The same goes for `generic/` and the zip: they're build output, so read `tools/make_generic.py` instead.
+- **Read exact text yourself before editing.** Don't edit from a subagent's summary; summaries drop the detail an edit needs. Delegate only broad searches where the conclusion is enough.
+- **One task per chat.** When the work turns to something unrelated, suggest Chris start fresh with `/clear`; mid-task, `/compact` is fine. Project knowledge belongs here in CLAUDE.md, not in a long chat.
+- **Screenshots only you look at:** take them at `deviceScaleFactor: 1` and only of the part you need.
+- **No token-saving add-ons** (hooks, plugins, keep-warm pings, model routers) without rule 8's review: they see everything Claude reads, including visit data.
+
 ## Data
 - **Firebase Realtime Database** with **anonymous auth**. Nodes: `visits`, `beacons`, `live`, `congregation`. The rules (in the README, Step 5) allow any signed-in device. A new node needs a rules entry, and Chris must publish it in the Firebase console.
 - `localStorage` keys start with `sw_`: `sw_visits`, `sw_offline_queue`, `sw_last_team`, `sw_live_share`, `sw_church_name`, `sw_firebase_config`, `sw_welcomed`.

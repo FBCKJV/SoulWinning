@@ -93,22 +93,48 @@ This lets each phone/device get a unique ID without any login form.
 
 ### Step 5 — Set Security Rules
 
-In Realtime Database → **Rules** tab, replace everything with:
+In Realtime Database → **Rules** tab, replace everything with the contents of [`database.rules.json`](database.rules.json) (the same rules are shown here):
 
 ```json
 {
   "rules": {
     "visits": {
       ".read": "auth != null",
-      ".write": "auth != null"
+      "$visitId": {
+        ".write": "auth != null",
+        ".validate": "newData.hasChildren(['id', 'lat', 'lng', 'timestamp']) && newData.child('id').val() === $visitId",
+        "id":        { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,64}$/)" },
+        "lat":       { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+        "lng":       { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+        "timestamp": { ".validate": "newData.isNumber()" },
+        "notes":     { ".validate": "newData.isString() && newData.val().length <= 2000" },
+        "team":      { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9 _-]{1,32}$/)" },
+        "userId":    { ".validate": "newData.isString() && newData.val().length <= 128" }
+      }
     },
     "beacons": {
       ".read": "auth != null",
-      ".write": "auth != null"
+      "$teamId": {
+        ".write": "auth != null",
+        ".validate": "newData.hasChildren(['team', 'lat', 'lng', 'timestamp']) && newData.child('team').val() === $teamId",
+        "team":      { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9 _-]{1,32}$/)" },
+        "lat":       { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+        "lng":       { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+        "timestamp": { ".validate": "newData.isNumber()" },
+        "userId":    { ".validate": "newData.isString() && newData.val().length <= 128" }
+      }
     },
     "live": {
       ".read": "auth != null",
-      ".write": "auth != null"
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['lat', 'lng', 'timestamp', 'userId']) && newData.child('userId').val() === $uid",
+        "team":      { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9 _-]{1,32}$/)" },
+        "lat":       { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+        "lng":       { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+        "timestamp": { ".validate": "newData.isNumber()" },
+        "userId":    { ".validate": "newData.isString()" }
+      }
     },
     "congregation": {
       ".read": "auth != null",
@@ -118,9 +144,15 @@ In Realtime Database → **Rules** tab, replace everything with:
 }
 ```
 
-The `beacons` and `live` nodes power the team-location features (dropped beacons and real-time live location). If you set these rules up before those features existed, add the two blocks above and re-publish.
+Click **Publish**.
 
-Click **Publish**. This means only your app's authenticated users (anonymous sign-in counts) can read or write data — random people on the internet cannot.
+What these rules do:
+- Only devices signed in through the app (anonymous sign-in counts) can read or write.
+- Each visit, beacon and live location must have the right shape: numeric coordinates, a plain team id, notes under 2,000 characters. This stops junk or harmful data from reaching other phones.
+- Nobody can delete or overwrite a whole node (all visits at once) from the app or anywhere else. Visits are written and deleted one at a time.
+- A phone can only write or remove its **own** live location.
+
+What they don't do: anonymous sign-in is open to anyone who has your app's public Firebase config, so someone determined could still sign in and **read** the visits. Keep notes brief and respectful, as if they could be seen.
 
 ---
 
@@ -286,7 +318,7 @@ SoulWinning/
 - No email, name, or personal information is ever collected
 - Anonymous Firebase authentication assigns a random device ID only
 - GPS coordinates are only stored at the moment you tap "Log Visit"
-- Your Firebase database is private to your church (rules require authentication)
+- Your Firebase database requires sign-in through the app, and the rules block bulk deletes and malformed data (see Step 5 for what they don't cover)
 - All data can be exported and deleted at any time
 
 ---

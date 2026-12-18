@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "generic"
 ZIP = ROOT / "soul-winner-generic.zip"
-COPY_AS_IS = ["sw.js", "manifest.json", "icon-192.png", "icon-512.png", "apple-touch-icon.png"]
+COPY_AS_IS = ["sw.js", "manifest.json", "database.rules.json", "icon-192.png", "icon-512.png", "apple-touch-icon.png"]
 
 BLANK_INDEX = """const FIREBASE_CONFIG_DEFAULT = {
   apiKey:            '',  // e.g. 'AIzaSyABC...'

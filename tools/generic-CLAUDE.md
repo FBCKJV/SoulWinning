@@ -67,7 +67,7 @@ This gives each phone its own ID without anyone needing a login.
 
 ## Part 4 — Set the database rules
 
-Rules decide who can read and write. These rules allow only phones running the app (signed in anonymously) and block everyone else.
+Rules decide who can read and write. These allow only phones running the app (signed in anonymously), check that every visit has the right shape, and stop anyone from wiping the whole database at once. They're also in the download as `database.rules.json`.
 
 1. **Realtime Database → Rules** tab.
 2. Replace everything in the box with:
@@ -75,10 +75,48 @@ Rules decide who can read and write. These rules allow only phones running the a
 ```json
 {
   "rules": {
-    "visits":       { ".read": "auth != null", ".write": "auth != null" },
-    "beacons":      { ".read": "auth != null", ".write": "auth != null" },
-    "live":         { ".read": "auth != null", ".write": "auth != null" },
-    "congregation": { ".read": "auth != null", ".write": "auth != null" }
+    "visits": {
+      ".read": "auth != null",
+      "$visitId": {
+        ".write": "auth != null",
+        ".validate": "newData.hasChildren(['id', 'lat', 'lng', 'timestamp']) && newData.child('id').val() === $visitId",
+        "id":        { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,64}$/)" },
+        "lat":       { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+        "lng":       { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+        "timestamp": { ".validate": "newData.isNumber()" },
+        "notes":     { ".validate": "newData.isString() && newData.val().length <= 2000" },
+        "team":      { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9 _-]{1,32}$/)" },
+        "userId":    { ".validate": "newData.isString() && newData.val().length <= 128" }
+      }
+    },
+    "beacons": {
+      ".read": "auth != null",
+      "$teamId": {
+        ".write": "auth != null",
+        ".validate": "newData.hasChildren(['team', 'lat', 'lng', 'timestamp']) && newData.child('team').val() === $teamId",
+        "team":      { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9 _-]{1,32}$/)" },
+        "lat":       { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+        "lng":       { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+        "timestamp": { ".validate": "newData.isNumber()" },
+        "userId":    { ".validate": "newData.isString() && newData.val().length <= 128" }
+      }
+    },
+    "live": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['lat', 'lng', 'timestamp', 'userId']) && newData.child('userId').val() === $uid",
+        "team":      { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9 _-]{1,32}$/)" },
+        "lat":       { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+        "lng":       { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+        "timestamp": { ".validate": "newData.isNumber()" },
+        "userId":    { ".validate": "newData.isString()" }
+      }
+    },
+    "congregation": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    }
   }
 }
 ```
@@ -164,7 +202,7 @@ Phones need the app at a secure web address (`https://…`), both for GPS and to
 
 **If you're in a chat and they're editing on GitHub:** after uploading, they can make the Part 6 edits right on GitHub. Open the file, click the **pencil ✏️** (Edit), use Ctrl+F to find each spot, make the change, then **Commit changes**. The live site updates within a couple of minutes.
 
-**Public repository note:** their Firebase settings will be visible in the code. That's normal for Firebase web apps, since the database rules from Part 4 are what keep strangers out. Mention it so it's not a surprise.
+**Public repository note:** their Firebase settings will be visible in the code. That's normal for Firebase web apps, since the database rules from Part 4 decide what can be done. Anonymous sign-in is open to anyone with those settings, though, so someone determined could read the visits. Mention it so it's not a surprise, and suggest keeping visit notes brief.
 
 ## Part 8 — Test it
 

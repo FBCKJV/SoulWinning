@@ -39,24 +39,8 @@ STEP 3 — Enable Anonymous Authentication
 STEP 4 — Set Database Security Rules
 ─────────────────────────────────────
 1. In Realtime Database → "Rules" tab
-2. Replace all content with:
-
-{
-  "rules": {
-    "visits": {
-      ".read": "auth != null",
-      ".write": "auth != null"
-    },
-    "beacons": {
-      ".read": "auth != null",
-      ".write": "auth != null"
-    },
-    "congregation": {
-      ".read": "auth != null",
-      ".write": "auth != null"
-    }
-  }
-}
+2. Replace all content with the contents of database.rules.json
+   (it ships next to this file; also shown in README.md, Step 5)
 
 3. Click "Publish"
 
@@ -1768,7 +1752,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <span class="icon">⚙️</span> Firebase Setup
     </button>
     <button class="sidebar-btn danger" id="sb-clear">
-      <span class="icon">🗑️</span> Clear All Data
+      <span class="icon">🗑️</span> Clear This Phone's Data
     </button>
   </div>
 
@@ -2119,7 +2103,8 @@ const state = {
   auth:          null,
   userId:        null,
   isOnline:      navigator.onLine,
-  offlineQueue:  [],          // visits logged while offline
+  offlineQueue:  [],          // visits not yet confirmed by Firebase
+  inFlight:      new Set(),   // ids of queued visits whose write is on its way
   selectedOutcome: null,
   mapTapPos:     null,        // { lat, lng } — position from map tap/long-press
   logPos:        null,        // { lat, lng, source } — position locked at modal open, immune to GPS updates
@@ -2160,25 +2145,44 @@ function initFirebase() {
     state.db   = firebase.database();
     state.auth = firebase.auth();
 
-    // Sign in anonymously — gives each device a stable userId
-    state.auth.signInAnonymously()
-      .then(result => {
-        state.userId = result.user.uid;
+    // Anonymous sign-in gives each device a stable userId. A phone that
+    // signed in before is restored from storage, even with no signal, so the
+    // app subscribes right away and syncs as soon as Firebase connects.
+    state.auth.onAuthStateChanged(user => {
+      if (user) {
+        if (state.userId) return;
+        state.userId = user.uid;
         console.info('[SW] Signed in anonymously as', state.userId);
         subscribeToVisits();
         flushOfflineQueue();
-      })
-      .catch(err => {
-        console.error('[SW] Auth error', err);
-        toast('Firebase auth failed — working offline', 'error');
-        updateSyncBadge('offline');
-      });
+      } else {
+        signInToFirebase();
+      }
+    });
 
   } catch(err) {
     console.error('[SW] Firebase init failed', err);
     toast('Firebase init failed — check your config', 'error');
     updateSyncBadge('offline');
   }
+}
+
+// First sign-in on this phone. With no signal it fails, so keep retrying
+// (and retry at once when the phone reports it's back online).
+function signInToFirebase() {
+  if (!state.auth || state.userId || state.signingIn) return;
+  state.signingIn = true;
+  state.auth.signInAnonymously()
+    .catch(err => {
+      console.error('[SW] Auth error', err);
+      if (!state.authFailedOnce) {
+        toast('No connection to the team database yet — visits are saved on this phone', 'error');
+        state.authFailedOnce = true;
+      }
+      updateSyncBadge('offline');
+      setTimeout(signInToFirebase, 30 * 1000);
+    })
+    .finally(() => { state.signingIn = false; });
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -2309,6 +2313,9 @@ function baseTileLayer() {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       subdomains: 'abc',
       maxZoom:    19,
+      // CORS tiles: the service worker can only save tiles it can read,
+      // and that is what keeps the map showing with no signal.
+      crossOrigin: true,
     }
   );
 }
@@ -2387,7 +2394,7 @@ function addMarkerForVisit(visit) {
   marker.bindPopup(`
     <div class="popup-wrap">
       <span class="popup-team" style="background:${tColor}22;color:${tColor};">
-        ${teamLabel(visit.team)}
+        ${escHtml(teamLabel(visit.team))}
       </span>
       <span class="popup-team" style="background:${oColor}22;color:${oColor};margin-left:4px;">
         ${escHtml((visit.notes||'').split(' · ')[0] || 'Visit')}
@@ -2395,7 +2402,7 @@ function addMarkerForVisit(visit) {
       <div class="popup-notes">${escHtml(visit.notes || '(no notes)')}</div>
       <div class="popup-meta">🕐 ${time}</div>
       <div class="popup-meta" style="margin-top:4px;">
-        <button onclick="deleteVisit('${visit.id}')"
+        <button onclick="deleteVisit(${jsArg(visit.id)})"
           style="border:none;background:rgba(239,68,68,0.12);color:#ef4444;
                  border-radius:4px;padding:3px 8px;font-size:11px;cursor:pointer;
                  font-family:inherit;margin-top:6px;">
@@ -2458,7 +2465,7 @@ function updateBeaconMarker(beacon) {
       <div class="popup-notes" style="margin-top:6px;">Team beacon — we're here!</div>
       <div class="popup-meta">🕐 Dropped at ${time}</div>
       <div class="popup-meta" style="margin-top:4px;">Auto-expires in 2 hrs</div>
-      <button onclick="removeBeacon('${beacon.team}')"
+      <button onclick="removeBeacon(${jsArg(beacon.team)})"
         style="border:none;background:rgba(239,68,68,0.12);color:#ef4444;
                border-radius:4px;padding:3px 8px;font-size:11px;cursor:pointer;
                font-family:inherit;margin-top:6px;">
@@ -2932,19 +2939,17 @@ function saveVisit() {
   updateStats();
   saveLocalVisits();
 
-  // Push to Firebase if online
-  if (state.db && state.isOnline && state.userId) {
-    state.db.ref(`visits/${visit.id}`).set(visit)
-      .then(() => toast('✓ Visit saved & synced', 'success'))
-      .catch(err => {
-        console.error('[SW] Save failed', err);
-        state.offlineQueue.push(visit);
-        saveOfflineQueue();
-        toast('Saved locally — will sync when online');
-      });
-  } else {
-    state.offlineQueue.push(visit);
-    saveOfflineQueue();
+  // Queue it first, always. It leaves the queue only once Firebase confirms
+  // the write, so a visit logged on weak signal survives the app closing.
+  state.offlineQueue.push(visit);
+  saveOfflineQueue();
+  refreshSyncBadge();
+
+  if (state.db && state.userId) {
+    const sending = sendQueuedVisit(visit);
+    if (sending) sending.then(ok => { if (ok) toast('✓ Visit saved & synced', 'success'); });
+  }
+  if (!state.db || !state.userId || !state.isOnline) {
     toast('Saved locally — will sync when online');
   }
 
@@ -2964,6 +2969,7 @@ window.deleteVisit = function(id) {
   delete state.visits[id];
   updateStats();
   saveLocalVisits();
+  removeFromQueue([id]); // so a queued copy doesn't bring it back
 
   if (state.db && state.isOnline) {
     state.db.ref(`visits/${id}`).remove()
@@ -2986,16 +2992,41 @@ function flushOfflineQueue() {
 
   console.info(`[SW] Flushing ${queue.length} queued visits`);
 
-  const promises = queue.map(visit =>
-    state.db.ref(`visits/${visit.id}`).set(visit)
-  );
+  // Each visit leaves the queue only when its own write is confirmed, so a
+  // failed write, or a visit logged while this runs, is never dropped.
+  const promises = queue.map(sendQueuedVisit).filter(Boolean);
+  if (promises.length === 0) return;
 
-  Promise.all(promises)
-    .then(() => {
-      clearOfflineQueue();
-      toast(`✓ Synced ${queue.length} offline visit(s)`, 'success');
-    })
-    .catch(err => console.error('[SW] Flush failed', err));
+  Promise.all(promises).then(results => {
+    const synced = results.filter(Boolean).length;
+    if (synced) toast(`✓ Synced ${synced} offline visit(s)`, 'success');
+  });
+}
+
+// Write one queued visit to Firebase; it leaves the queue once confirmed.
+// Returns null if that visit's write is already on its way (Firebase keeps
+// pending writes and finishes them when it reconnects), so it isn't sent twice.
+function sendQueuedVisit(visit) {
+  if (state.inFlight.has(visit.id)) return null;
+  state.inFlight.add(visit.id);
+  let write;
+  try {
+    write = state.db.ref(`visits/${visit.id}`).set(visit);
+  } catch (err) {
+    state.inFlight.delete(visit.id);
+    console.error('[SW] Sync failed for', visit.id, err);
+    return Promise.resolve(false);
+  }
+  return write
+    .then(() => { removeFromQueue([visit.id]); return true; },
+          err => { console.error('[SW] Sync failed for', visit.id, err); return false; })
+    .finally(() => state.inFlight.delete(visit.id));
+}
+
+function removeFromQueue(ids) {
+  state.offlineQueue = state.offlineQueue.filter(v => !ids.includes(v.id));
+  saveOfflineQueue();
+  refreshSyncBadge();
 }
 
 function saveOfflineQueue() {
@@ -3095,7 +3126,7 @@ function importData(file) {
    ══════════════════════════════════════════════════════════════ */
 function clearAllData() {
   const count = Object.keys(state.visits).length;
-  if (!confirm(`Delete ALL ${count} visits? This cannot be undone.\n\nThis will also delete from Firebase if connected.`)) return;
+  if (!confirm(`Clear all ${count} visits from this phone?\n\nThe team's shared database is not touched: synced visits will load again from it, and visits still waiting to sync are kept.`)) return;
 
   // Remove all markers
   Object.keys(state.markers).forEach(id => map.removeLayer(state.markers[id]));
@@ -3104,11 +3135,8 @@ function clearAllData() {
   // Remove heatmap
   if (state.heatLayer) { map.removeLayer(state.heatLayer); state.heatLayer = null; }
 
-  // Delete from Firebase
-  if (state.db && state.isOnline) {
-    state.db.ref('visits').remove().catch(() => {});
-  }
-
+  // This phone only. Erasing the whole shared database is an admin job for
+  // the Firebase console, and the security rules no longer allow it from here.
   state.visits = {};
   saveLocalVisits();
   updateStats();
@@ -3157,8 +3185,8 @@ function openVisitsList() {
       const time  = new Date(v.timestamp).toLocaleString([], {
         month:'short', day:'numeric', hour:'2-digit', minute:'2-digit',
       });
-      return `<div class="visit-item" onclick="flyToVisit('${v.id}')">
-        <div class="visit-item-team" style="color:${color};">${teamLabel(v.team)}</div>
+      return `<div class="visit-item" onclick="flyToVisit(${jsArg(v.id)})">
+        <div class="visit-item-team" style="color:${color};">${escHtml(teamLabel(v.team))}</div>
         <div class="visit-item-notes">${escHtml(v.notes || '(no notes)')}</div>
         <div class="visit-item-meta">🕐 ${time}</div>
       </div>`;
@@ -3183,10 +3211,19 @@ window.flyToVisit = function(id) {
    SYNC BADGE
    ══════════════════════════════════════════════════════════════ */
 function updateSyncBadge(status) {
+  state.syncStatus = status;
   const badge = document.getElementById('sync-badge');
   const text  = document.getElementById('sync-text');
+  // Never say "Synced" while visits are still waiting in the queue
+  const waiting = state.offlineQueue.length;
+  if (status === 'online' && waiting) status = 'syncing';
   badge.className = status;
-  text.textContent = { online: 'Synced', offline: 'Offline', syncing: 'Syncing…' }[status] || status;
+  text.textContent = waiting && status !== 'online'
+    ? (status === 'offline' ? `Offline · ${waiting} waiting` : `${waiting} waiting to sync`)
+    : ({ online: 'Synced', offline: 'Offline', syncing: 'Syncing…' }[status] || status);
+}
+function refreshSyncBadge() {
+  if (state.syncStatus) updateSyncBadge(state.syncStatus);
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -3207,7 +3244,12 @@ function toast(msg, type = '') {
 function escHtml(str) {
   return String(str)
     .replace(/&/g,'&amp;').replace(/</g,'&lt;')
-    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// A value as a safe JS string argument inside an onclick="…" attribute.
+function jsArg(str) {
+  return escHtml(JSON.stringify(String(str)));
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -3417,8 +3459,13 @@ function wireEvents() {
   // Online / offline events
   window.addEventListener('online',  () => {
     state.isOnline = true;
-    updateSyncBadge('online');
-    flushOfflineQueue();
+    if (state.userId) {
+      updateSyncBadge('online');
+      flushOfflineQueue();
+    } else {
+      updateSyncBadge('syncing');
+      signInToFirebase();
+    }
     toast('✓ Back online — syncing', 'success');
   });
   window.addEventListener('offline', () => {
@@ -3474,7 +3521,7 @@ async function searchAddress(query) {
       const parts = r.display_name.split(', ');
       const main  = parts.slice(0, 2).join(', ');
       const sub   = parts.slice(2, 5).join(', ');
-      return `<div class="search-result" data-lat="${r.lat}" data-lng="${r.lon}">
+      return `<div class="search-result" data-lat="${escHtml(r.lat)}" data-lng="${escHtml(r.lon)}">
         <div class="search-result-main">${escHtml(main)}</div>
         ${sub ? `<div class="search-result-sub">${escHtml(sub)}</div>` : ''}
       </div>`;

@@ -1,0 +1,46 @@
+{
+  "rules": {
+    "visits": {
+      ".read": "auth != null",
+      "$visitId": {
+        ".write": "auth != null",
+        ".validate": "newData.hasChildren(['id', 'lat', 'lng', 'timestamp']) && newData.child('id').val() === $visitId",
+        "id":        { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,64}$/)" },
+        "lat":       { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+        "lng":       { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+        "timestamp": { ".validate": "newData.isNumber()" },
+        "notes":     { ".validate": "newData.isString() && newData.val().length <= 2000" },
+        "team":      { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9 _-]{1,32}$/)" },
+        "userId":    { ".validate": "newData.isString() && newData.val().length <= 128" }
+      }
+    },
+    "beacons": {
+      ".read": "auth != null",
+      "$teamId": {
+        ".write": "auth != null",
+        ".validate": "newData.hasChildren(['team', 'lat', 'lng', 'timestamp']) && newData.child('team').val() === $teamId",
+        "team":      { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9 _-]{1,32}$/)" },
+        "lat":       { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+        "lng":       { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+        "timestamp": { ".validate": "newData.isNumber()" },
+        "userId":    { ".validate": "newData.isString() && newData.val().length <= 128" }
+      }
+    },
+    "live": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['lat', 'lng', 'timestamp', 'userId']) && newData.child('userId').val() === $uid",
+        "team":      { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9 _-]{1,32}$/)" },
+        "lat":       { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+        "lng":       { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+        "timestamp": { ".validate": "newData.isNumber()" },
+        "userId":    { ".validate": "newData.isString()" }
+      }
+    },
+    "congregation": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    }
+  }
+}

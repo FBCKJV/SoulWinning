@@ -651,7 +651,12 @@ let editingId = null;
    UTILITIES
    ══════════════════════════════════════════════════════════════ */
 function escHtml(s) {
-  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// A value as a safe JS string argument inside an onclick="…" attribute.
+function jsArg(s) {
+  return escHtml(JSON.stringify(String(s)));
 }
 
 /* ── Reverse geocoding (shared queue, 1 request/sec for Nominatim) ── */
@@ -1020,13 +1025,13 @@ function renderTimeline(filter='', teamFilter='all', outcomeFilter='all') {
         <div class="visit-outcome" style="color:${oc};">${escHtml(outcomeLabel(v.notes))}</div>
         <div class="visit-notes">${escHtml(v.notes||'')}</div>
         <div class="visit-meta">
-          <span class="team-badge" style="background:${tc}22;color:${tc};">${teamLabel(v.team)}</span>
+          <span class="team-badge" style="background:${tc}22;color:${tc};">${escHtml(teamLabel(v.team))}</span>
           ${formatDateTime(v.timestamp)}
           · ${locHtml(v)}
         </div>
         <div class="visit-actions">
-          <button class="visit-act-btn btn-edit" onclick="openEdit('${v.id}')">✏️ Edit</button>
-          <button class="visit-act-btn btn-delete" onclick="deleteVisit('${v.id}')">🗑️ Delete</button>
+          <button class="visit-act-btn btn-edit" onclick="openEdit(${jsArg(v.id)})">✏️ Edit</button>
+          <button class="visit-act-btn btn-delete" onclick="deleteVisit(${jsArg(v.id)})">🗑️ Delete</button>
         </div>
       </div>
     </div>`;
@@ -1117,7 +1122,7 @@ async function renderStreets(filter='') {
       outcomes[key] = (outcomes[key]||0)+1;
     });
 
-    return `<div class="street-card" onclick="flyToStreet(${s.visits[0].lat},${s.visits[0].lng})">
+    return `<div class="street-card" onclick="flyToStreet(${Number(s.visits[0].lat)},${Number(s.visits[0].lng)})">
       <div class="street-name">
         ${escHtml(s.name)}
         <span class="street-recency ${recencyClass(s.lastVisit)}" style="margin-left:8px;">
@@ -1167,13 +1172,13 @@ function renderFollowups() {
       <div class="visit-outcome" style="color:${oc};margin-bottom:4px;">${escHtml(outcomeLabel(v.notes))}</div>
       <div class="visit-notes" style="margin-bottom:6px;">${escHtml(v.notes||'')}</div>
       <div class="visit-meta">
-        <span class="team-badge" style="background:${tc}22;color:${tc};">${teamLabel(v.team)}</span>
+        <span class="team-badge" style="background:${tc}22;color:${tc};">${escHtml(teamLabel(v.team))}</span>
         ${formatDateTime(v.timestamp)} · ${daysSince(v.timestamp)}d ago
         · ${locHtml(v)}
       </div>
       <div class="visit-actions" style="margin-top:8px;">
-        <button class="visit-act-btn btn-edit" onclick="openEdit('${v.id}')">✏️ Edit</button>
-        <button class="visit-act-btn btn-delete" onclick="deleteVisit('${v.id}')">🗑️ Remove</button>
+        <button class="visit-act-btn btn-edit" onclick="openEdit(${jsArg(v.id)})">✏️ Edit</button>
+        <button class="visit-act-btn btn-delete" onclick="deleteVisit(${jsArg(v.id)})">🗑️ Remove</button>
       </div>
     </div>`;
   }).join('');
@@ -1231,7 +1236,7 @@ function refreshPrintMarkers() {
       <div style="font-size:12px;min-width:140px;">
         <b style="color:${color};">${escHtml(outcomeLabel(v.notes))}</b><br>
         ${escHtml(v.notes||'')}<br>
-        <span style="color:#888;">${teamLabel(v.team)} · ${formatDate(v.timestamp)}</span>
+        <span style="color:#888;">${escHtml(teamLabel(v.team))} · ${formatDate(v.timestamp)}</span>
       </div>`);
     marker.addTo(printMap);
     printMarkers.push(marker);

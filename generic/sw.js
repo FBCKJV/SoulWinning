@@ -3,7 +3,7 @@
 //  Caches app shell + map tiles for offline use
 // ============================================================
 
-const CACHE_VERSION = 'sw-v1';
+const CACHE_VERSION = 'sw-v2';
 const TILE_CACHE    = 'map-tiles-v1';
 
 // App shell files to cache on install

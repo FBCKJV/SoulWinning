@@ -3,7 +3,7 @@
 //  Caches app shell + map tiles for offline use
 // ============================================================
 
-const CACHE_VERSION = 'sw-v2';
+const CACHE_VERSION = 'sw-v3';
 const TILE_CACHE    = 'map-tiles-v1';
 
 // App shell files to cache on install
@@ -27,7 +27,9 @@ self.addEventListener('activate', event => {
     caches.keys().then(keys =>
       Promise.all(
         keys
-          .filter(k => k !== CACHE_VERSION && k !== TILE_CACHE)
+          // only this app's own old shells: other apps on the same address
+          // (the Bible, Hymns) keep their offline files here too
+          .filter(k => /^sw-v\d/.test(k) && k !== CACHE_VERSION)
           .map(k => caches.delete(k))
       )
     ).then(() => self.clients.claim())
